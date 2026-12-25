@@ -1,26 +1,30 @@
-# Сравнение LoRA и полного дообучения DistilGPT2
+# LoRA and full fine-tuning on DistilGPT2
 
-[Ноутбук](nlp-hw4-v2.ipynb) · [Отчёт с разбором экспериментов](report.pdf)
+[Experiment notebook](nlp-hw4-v2.ipynb) · [Report in Russian](report.pdf)
 
-Больше всего меня заинтересовал результат замеров памяти. При переходе на LoRA число обучаемых параметров сократилось почти в 139 раз, а пиковое потребление видеопамяти в моём запуске выросло. В отчёте я попытался разобраться, с чем это может быть связано.
+The most surprising result of this experiment was the memory measurement. Low-rank adaptation (LoRA) reduced the number of trainable parameters by a factor of almost 139, yet the LoRA run recorded a higher peak GPU memory allocation. The notebook and report examine why these two measurements can move in opposite directions.
 
-Для сравнения взял DistilGPT2 и WikiText-2. В блоках внимания и полносвязных слоях GPT-2 используются модули `Conv1D`, поэтому я написал для них свой класс `LoRAConv1D`. Исходные веса зафиксировал, а поправку к ним обучал в виде произведения двух матриц. Ранг разложения равен 8, коэффициент α равен 16.
+## Adapting DistilGPT2
 
-## Результаты
+DistilGPT2 uses `Conv1D` modules for projections in both the attention and feed-forward blocks. The custom `LoRAConv1D` layer keeps the original weights fixed and learns an update expressed as the product of two smaller matrices. The experiment used rank 8 and a scaling coefficient of α = 16.
 
-Каждую модель обучал по 100 шагов. Для обеих использовал AdamW с начальным темпом обучения 0,0005.
+Both runs started from pretrained DistilGPT2 weights and used WikiText-2, AdamW and an initial learning rate of 0.0005. Each ran for 100 optimization steps.
 
-| Показатель | Полное дообучение | LoRA |
+| Measurement | Full fine-tuning | LoRA |
 | --- | ---: | ---: |
-| Обучаемых параметров | 81 912 576 | 589 824 |
-| Доля обучаемых параметров | 100% | 0,71% |
-| Среднее значение функции потерь на обучении | 4,225 | 4,096 |
-| Пиковая память GPU, МиБ | 2 509 | 2 963 |
+| Trainable parameters | 81,912,576 | 589,824 |
+| Share of trainable parameters | 100% | 0.71% |
+| Mean training loss | 4.225 | 4.096 |
+| Peak GPU memory allocated (MiB) | 2,509 | 2,963 |
 
-Оба запуска шли в одной сессии. После первого я удалил модель, но оптимизатор мог продолжать хранить ссылки на её параметры. Для более строгого сравнения памяти я бы повторил каждый запуск в отдельном процессе. По средней ошибке на первых 100 шагах также рано судить о качестве генерации на новых текстах.
+## Interpreting the measurements
 
-## Что ещё есть в работе
+Both runs took place in the same Python session. The notebook deleted the first model before loading the second, but the first optimizer may still have held references to its parameters. Running each experiment in a separate process would help isolate the memory cost of each method.
 
-Это четвёртая домашняя работа курса «Глубинное обучение для текстовых данных» ФКН ВШЭ. Все числа выше относятся к первому заданию. Его можно повторить отдельно, выполнив раздел Low-Rank Adaptation. Понадобятся PyTorch с CUDA, Transformers и Datasets. Модель и данные загружаются с Hugging Face.
+The loss values describe the first 100 training steps. A comparison of language modeling quality on unseen text would require a separate evaluation.
 
-Дальше в ноутбуке я перешёл к Pythia-1.4B и парам ответов из Anthropic HH-RLHF. Сохранил промежуточные результаты SFT и код DPO. Запуск SFT я прервал, а при обучении с DPO закончилась видеопамять. Эти этапы подробнее описаны в конце отчёта.
+## Scope of the notebook
+
+The table reports Task 1 of Assignment 4 from *Deep Learning for Text Data* at HSE University's Faculty of Computer Science. The Low-Rank Adaptation section runs independently of the later tasks. It uses PyTorch with CUDA, Transformers and Datasets, with the model and corpus available through Hugging Face.
+
+The remaining sections explore supervised fine-tuning (SFT) and direct preference optimization (DPO) with Pythia-1.4B and response pairs from Anthropic HH-RLHF. The SFT run ended early, and the DPO run exhausted GPU memory. The notebook preserves the intermediate outputs, and the report discusses both attempts.
